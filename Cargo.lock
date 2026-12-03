@@ -677,6 +677,7 @@ dependencies = [
  "chrono",
  "crownbar-config",
  "crownbar-integrations",
+ "crownos-config",
  "crownplugin-proto",
  "crownui",
  "log",

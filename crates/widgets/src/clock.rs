@@ -5,7 +5,14 @@
 //! cannot say and the reason to click it. The grid pages itself, and starts
 //! over on today's month each time the panel opens.
 
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+
 use chrono::{Datelike, Local};
+use crownbar_config::BarSettings;
+use crownos_config::Subscription;
 use crownui::kit::CalendarDate;
 
 use crate::{
@@ -20,6 +27,9 @@ use crownbar_integrations::{
 pub struct ClockWidget {
     label: String,
     targets: Vec<Option<Target>>,
+    /// `bar.clock_24_hour`, followed live.
+    hours_24: Arc<AtomicBool>,
+    _follow: Option<Subscription>,
 }
 
 #[derive(Clone, Copy)]
@@ -29,16 +39,35 @@ enum Target {
 
 impl ClockWidget {
     pub fn new() -> Self {
+        let settings: BarSettings = crownos_config::load(BarSettings::SECTION);
+        let hours_24 = Arc::new(AtomicBool::new(settings.clock_24_hour));
+        let followed = Arc::clone(&hours_24);
+        let follow = crownos_config::subscribe_typed(BarSettings::SECTION, move |edited: BarSettings| {
+            followed.store(edited.clock_24_hour, Ordering::Relaxed);
+        });
         let mut widget = Self {
             label: String::new(),
             targets: Vec::new(),
+            hours_24,
+            _follow: Some(follow),
         };
         widget.refresh();
         widget
     }
 
+    /// `15:42` or `3:42 PM`, as the setting says.
+    fn time_format(&self) -> &'static str {
+        if self.hours_24.load(Ordering::Relaxed) {
+            "%H:%M"
+        } else {
+            "%-I:%M %p"
+        }
+    }
+
     fn refresh(&mut self) -> bool {
-        let label = Local::now().format("%a %e %b %H:%M").to_string();
+        let label = Local::now()
+            .format(&format!("%a %e %b {}", self.time_format()))
+            .to_string();
         let changed = label != self.label;
         self.label = label;
         changed
@@ -68,7 +97,7 @@ impl BarWidget for ClockWidget {
         let now = Local::now();
         let mut panel = PanelBuilder::new();
         panel.row(Row::Readout {
-            primary: now.format("%H:%M").to_string(),
+            primary: now.format(self.time_format()).to_string(),
             secondary: now.format("%A, %e %B %Y").to_string(),
         });
         panel.row(Row::Separator);

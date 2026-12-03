@@ -5,6 +5,7 @@ edition.workspace = true
 
 [dependencies]
 crownbar-config.workspace = true
+crownos-config.workspace = true
 crownbar-integrations.workspace = true
 crownplugin-proto.workspace = true
 suja-proto.workspace = true
